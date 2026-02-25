@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DB Viewer</title>
+  <style>
+    /* ===== Reset & Variables ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #0f1117;
+      --surface:    #1a1d27;
+      --surface2:   #22263a;
+      --border:     #2e3250;
+      --accent:     #6c8ef5;
+      --accent2:    #4ecdc4;
+      --danger:     #e05c5c;
+      --success:    #5cb85c;
+      --text:       #d4d8f0;
+      --text-muted: #6b7094;
+      --radius:     8px;
+      --shadow:     0 4px 20px rgba(0,0,0,.4);
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ===== Sidebar ===== */
+    #sidebar {
+      width: 240px;
+      min-width: 180px;
+      max-width: 360px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      resize: horizontal;
+      overflow: hidden;
+    }
+
+    #sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #sidebar-header h1 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    #table-search {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 12px;
+      margin: 10px 0 0;
+    }
+
+    #table-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .table-item {
+      padding: 7px 16px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: background .15s, border-color .15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .table-item:hover { background: var(--surface2); }
+
+    .table-item.active {
+      background: var(--surface2);
+      border-left-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .table-item .row-count {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--surface);
+      padding: 1px 6px;
+      border-radius: 10px;
+    }
+
+    /* ===== Main ===== */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== Toolbar ===== */
+    #toolbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    #toolbar .table-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent2);
+      margin-right: 8px;
+    }
+
+    #global-search {
+      flex: 1;
+      min-width: 140px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:hover { opacity: .85; }
+    .btn:active { transform: scale(.97); }
+
+    .btn-primary  { background: var(--accent);  color: #fff; }
+    .btn-success  { background: var(--success);  color: #fff; }
+    .btn-danger   { background: var(--danger);   color: #fff; }
+    .btn-muted    { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+
+    .page-size-select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+
+    /* ===== Table wrapper ===== */
+    #table-wrapper {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 600px;
+    }
+
+    thead { position: sticky; top: 0; z-index: 10; }
+
+    thead tr.header-row th {
+      background: var(--surface);
+      padding: 8px 10px;
+      text-align: left;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      user-select: none;
+      cursor: pointer;
+    }
+
+    thead tr.header-row th:hover { background: var(--surface2); }
+
+    thead tr.header-row th .sort-icon { margin-left: 4px; opacity: .4; font-size: 10px; }
+    thead tr.header-row th.sort-asc  .sort-icon,
+    thead tr.header-row th.sort-desc .sort-icon { opacity: 1; color: var(--accent); }
+
+    thead tr.filter-row th {
+      background: var(--surface2);
+      padding: 4px 6px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .col-filter {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      padding: 4px 6px;
+      font-size: 11px;
+    }
+
+    .col-filter:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:hover { background: rgba(108,142,245,.06); }
+    tbody tr.selected { background: rgba(108,142,245,.12); }
+
+    tbody td {
+      padding: 6px 10px;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: middle;
+      font-size: 12px;
+    }
+
+    tbody td.null-val { color: var(--text-muted); font-style: italic; }
+
+    /* Inline edit */
+    tbody td.editable:hover {
+      background: rgba(108,142,245,.1);
+      cursor: text;
+    }
+
+    tbody td .cell-edit-input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      color: var(--text);
+      padding: 3px 6px;
+      font-size: 12px;
+    }
+
+    /* Checkbox col */
+    th.check-col, td.check-col {
+      width: 36px;
+      text-align: center;
+      padding: 4px 6px;
+    }
+
+    /* Actions col */
+    td.actions-col {
+      width: 72px;
+      text-align: center;
+    }
+
+    .row-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      transition: background .15s;
+    }
+
+    .row-btn:hover { background: var(--surface2); }
+
+    /* ===== Footer / Pagination ===== */
+    #footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    #info-text { color: var(--text-muted); font-size: 11px; flex: 1; }
+
+    .pagination { display: flex; gap: 4px; align-items: center; }
+
+    .page-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .page-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .page-btn:disabled { opacity: .3; cursor: default; }
+
+    #page-jump {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      padding: 4px 6px;
+      font-size: 11px;
+      width: 55px;
+      text-align: center;
+    }
+
+    /* ===== Modal ===== */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.6);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      width: 480px;
+      max-width: 95vw;
+      box-shadow: var(--shadow);
+    }
+
+    .modal h2 { font-size: 14px; margin-bottom: 16px; color: var(--accent2); }
+
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .field-group { display: flex; flex-direction: column; gap: 4px; }
+    .field-group label { font-size: 11px; color: var(--text-muted); }
+
+    .field-group input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+
+    .field-group input:focus { outline: none; border-color: var(--accent); }
+
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+    /* ===== Toast ===== */
+    #toast-container {
+      position: fixed;
+      bottom: 24px; right: 24px;
+      display: flex; flex-direction: column; gap: 8px;
+      z-index: 200;
+    }
+
+    .toast {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      animation: fadeIn .2s ease;
+      min-width: 220px;
+    }
+
+    .toast.success { border-left: 3px solid var(--success); }
+    .toast.error   { border-left: 3px solid var(--danger); }
+
+    @keyframes fadeIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
+
+    /* ===== Loading ===== */
+    #loading {
+      position: absolute; inset: 0;
+      background: rgba(15,17,23,.7);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 50;
+    }
+
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none !important; }
+
+    /* ===== Placeholder ===== */
+    #placeholder {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: var(--text-muted);
+    }
+
+    #placeholder svg { opacity: .3; }
+    #placeholder p { font-size: 14px; }
+  </style>
+</head>
+<body>
+
+<!-- ========== SIDEBAR ========== -->
+<aside id="sidebar">
+  <div id="sidebar-header">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2">
+      <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+    </svg>
+    <h1>DB Viewer</h1>
+  </div>
+  <div style="padding:0 12px 8px">
+    <input type="text" id="table-search" placeholder="Rechercher une table…" />
+  </div>
+  <div id="table-list">
+    <div style="padding:20px;text-align:center;color:var(--text-muted)">Chargement…</div>
+  </div>
+</aside>
+
+<!-- ========== MAIN ========== -->
+<div id="main">
+
+  <!-- Placeholder -->
+  <div id="placeholder">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+    </svg>
+    <p>Sélectionnez une table dans le panneau de gauche</p>
+  </div>
+
+  <!-- Contenu table (caché par défaut) -->
+  <div id="table-content" class="hidden" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+    <!-- Toolbar -->
+    <div id="toolbar">
+      <span class="table-name" id="toolbar-title"></span>
+      <input type="text" id="global-search" placeholder="&#128269; Recherche globale… (Entrée pour valider)" />
+      <select class="page-size-select" id="page-size-select">
+        <option value="25">25 / page</option>
+        <option value="50" selected>50 / page</option>
+        <option value="100">100 / page</option>
+        <option value="200">200 / page</option>
+        <option value="500">500 / page</option>
+      </select>
+      <button class="btn btn-success" id="btn-add-row">+ Ajouter</button>
+      <button class="btn btn-danger hidden" id="btn-delete-selected">Supprimer sélection</button>
+      <button class="btn btn-muted" id="btn-export-csv">&#8595; CSV</button>
+      <button class="btn btn-muted" id="btn-reset-filters">&#10005; Filtres</button>
+    </div>
+
+    <!-- Table wrapper -->
+    <div id="table-wrapper">
+      <div id="loading" class="hidden"><div class="spinner"></div></div>
+      <table id="data-table">
+        <thead>
+          <tr class="header-row" id="header-row"></tr>
+          <tr class="filter-row" id="filter-row"></tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+
+    <!-- Footer / Pagination -->
+    <div id="footer">
+      <span id="info-text">—</span>
+      <div class="pagination" id="pagination"></div>
+      <input type="number" id="page-jump" title="Aller à la page" min="1" placeholder="Page" />
+    </div>
+  </div>
+</div>
+
+<!-- ========== TOAST ========== -->
+<div id="toast-container"></div>
+
+<!-- ========== MODAL INSERT ========== -->
+<div id="insert-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h2>Ajouter une ligne</h2>
+    <div class="modal-grid" id="insert-form"></div>
+    <div class="modal-actions">
+      <button class="btn btn-muted" id="modal-cancel">Annuler</button>
+      <button class="btn btn-success" id="modal-save">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+//  DB VIEWER — Frontend JavaScript
+// ================================================================
+
+const API = 'api.php';
+
+// ---------- État global ----------
+const state = {
+  tables:     [],
+  table:      null,
+  columns:    [],
+  pk:         [],
+  page:       1,
+  pageSize:   50,
+  total:      0,
+  pages:      0,
+  orderCol:   '',
+  orderDir:   'ASC',
+  search:     '',
+  colFilters: {},
+  rows:       [],
+  selected:   new Set(),
+};
+
+// ---------- Helpers ----------
+async function api(params = {}, method = 'GET', body = null) {
+  const url = API + '?' + new URLSearchParams(params).toString();
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error ?? 'Erreur inconnue');
+  return json.data;
+}
+
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function showLoading(v) {
+  document.getElementById('loading').classList.toggle('hidden', !v);
+}
+
+function fmtNumber(n) {
+  return new Intl.NumberFormat('fr-FR').format(n);
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' o';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' Ko';
+  return (bytes / 1048576).toFixed(1) + ' Mo';
+}
+
+// ---------- Sidebar ----------
+async function loadTables() {
+  try {
+    const tables = await api({ action: 'tables' });
+    state.tables = tables;
+    renderTableList(tables);
+  } catch (e) {
+    document.getElementById('table-list').innerHTML =
+      `<div style="padding:16px;color:var(--danger)">${e.message}</div>`;
+  }
+}
+
+function renderTableList(tables) {
+  const search = document.getElementById('table-search').value.toLowerCase();
+  const filtered = tables.filter(t => t.name.toLowerCase().includes(search));
+  const list = document.getElementById('table-list');
+  list.innerHTML = '';
+  if (!filtered.length) {
+    list.innerHTML = '<div style="padding:16px;color:var(--text-muted)">Aucune table trouvée</div>';
+    return;
+  }
+  filtered.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'table-item' + (t.name === state.table ? ' active' : '');
+    el.dataset.table = t.name;
+    el.innerHTML = `<span>${t.name}</span><span class="row-count">~${fmtNumber(t.rows)}</span>`;
+    el.addEventListener('click', () => selectTable(t.name));
+    list.appendChild(el);
+  });
+}
+
+document.getElementById('table-search').addEventListener('input', () => {
+  renderTableList(state.tables);
+});
+
+// ---------- Table selection ----------
+async function selectTable(name) {
+  state.table   = name;
+  state.page    = 1;
+  state.search  = '';
+  state.orderCol = '';
+  state.orderDir = 'ASC';
+  state.colFilters = {};
+  state.selected.clear();
+
+  document.getElementById('global-search').value = '';
+  document.querySelectorAll('.table-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.table === name);
+  });
+
+  document.getElementById('placeholder').classList.add('hidden');
+  document.getElementById('table-content').classList.remove('hidden');
+  document.getElementById('table-content').style.display = 'flex';
+  document.getElementById('toolbar-title').textContent = name;
+
+  try {
+    const colData = await api({ action: 'columns', table: name });
+    state.columns = colData.columns;
+    state.pk      = colData.primary_key;
+    buildHeaders();
+    await loadRows();
+  } catch(e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ---------- Headers & Filters ----------
+function buildHeaders() {
+  const headerRow = document.getElementById('header-row');
+  const filterRow = document.getElementById('filter-row');
+  headerRow.innerHTML = '';
+  filterRow.innerHTML = '';
+
+  // Checkbox header
+  const chkTh = document.createElement('th');
+  chkTh.className = 'check-col';
+  chkTh.innerHTML = '<input type="checkbox" id="select-all" title="Tout sélectionner">';
+  headerRow.appendChild(chkTh);
+  filterRow.appendChild(document.createElement('th'));
+
+  state.columns.forEach(col => {
+    // Header
+    const th = document.createElement('th');
+    th.dataset.col = col.Field;
+    th.innerHTML = `${col.Field} <span class="sort-icon">↕</span>`;
+    if (state.orderCol === col.Field) {
+      th.classList.add(state.orderDir === 'ASC' ? 'sort-asc' : 'sort-desc');
+      th.querySelector('.sort-icon').textContent = state.orderDir === 'ASC' ? '↑' : '↓';
+    }
+    th.addEventListener('click', () => toggleSort(col.Field));
+    headerRow.appendChild(th);
+
+    // Filter
+    const ftd = document.createElement('th');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'col-filter';
+    inp.placeholder = col.Type.substring(0, 14);
+    inp.dataset.col = col.Field;
+    inp.value = state.colFilters[col.Field] ?? '';
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { applyColFilter(col.Field, inp.value); }
+    });
+    inp.addEventListener('input', debounce(() => applyColFilter(col.Field, inp.value), 600));
+    ftd.appendChild(inp);
+    filterRow.appendChild(ftd);
+  });
+
+  // Actions header
+  const actTh = document.createElement('th');
+  actTh.textContent = '';
+  actTh.style.width = '72px';
+  headerRow.appendChild(actTh);
+  filterRow.appendChild(document.createElement('th'));
+
+  // Select-all
+  document.getElementById('select-all').addEventListener('change', e => {
+    state.rows.forEach(row => {
+      const key = pkKey(row);
+      e.target.checked ? state.selected.add(key) : state.selected.delete(key);
+    });
+    document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = e.target.checked);
+    updateDeleteBtn();
+  });
+}
+
+// ---------- Sort ----------
+function toggleSort(col) {
+  if (state.orderCol === col) {
+    state.orderDir = state.orderDir === 'ASC' ? 'DESC' : 'ASC';
+  } else {
+    state.orderCol = col;
+    state.orderDir = 'ASC';
+  }
+  state.page = 1;
+  buildHeaders();
+  loadRows();
+}
+
+// ---------- Filters ----------
+function applyColFilter(col, val) {
+  if (val.trim() === '') {
+    delete state.colFilters[col];
+  } else {
+    state.colFilters[col] = val.trim();
+  }
+  state.page = 1;
+  loadRows();
+}
+
+// ---------- Load rows ----------
+async function loadRows() {
+  showLoading(true);
+  try {
+    const params = {
+      action:    'rows',
+      table:     state.table,
+      page:      state.page,
+      page_size: state.pageSize,
+      search:    state.search,
+      order_col: state.orderCol,
+      order_dir: state.orderDir,
+    };
+    Object.entries(state.colFilters).forEach(([k, v]) => {
+      params[`col_filter[${k}]`] = v;
+    });
+
+    const data = await api(params);
+    state.rows  = data.rows;
+    state.total = data.total;
+    state.pages = data.pages;
+    state.page  = data.page;
+
+    renderRows();
+    renderPagination();
+    updateInfoText();
+  } catch(e) {
+    toast(e.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ---------- Render rows ----------
+function pkKey(row) {
+  return state.pk.map(k => row[k]).join('::');
+}
+
+function renderRows() {
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = '';
+
+  if (!state.rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = state.columns.length + 2;
+    td.style.textAlign = 'center';
+    td.style.padding = '32px';
+    td.style.color = 'var(--text-muted)';
+    td.textContent = 'Aucune donnée';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  state.rows.forEach(row => {
+    const tr = document.createElement('tr');
+    const key = pkKey(row);
+
+    if (state.selected.has(key)) tr.classList.add('selected');
+
+    // Checkbox
+    const chkTd = document.createElement('td');
+    chkTd.className = 'check-col';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = 'row-checkbox';
+    chk.checked = state.selected.has(key);
+    chk.addEventListener('change', () => {
+      chk.checked ? state.selected.add(key) : state.selected.delete(key);
+      tr.classList.toggle('selected', chk.checked);
+      updateDeleteBtn();
+    });
+    chkTd.appendChild(chk);
+    tr.appendChild(chkTd);
+
+    // Data cells
+    state.columns.forEach(col => {
+      const td = document.createElement('td');
+      const val = row[col.Field];
+
+      if (val === null || val === undefined) {
+        td.className = 'null-val';
+        td.textContent = 'NULL';
+      } else {
+        td.textContent = String(val);
+        td.title = String(val);
+      }
+
+      // Editable if not PK or if only one col
+      if (state.pk.length === 0 || !state.pk.includes(col.Field) || state.columns.length === 1) {
+        td.classList.add('editable');
+        td.addEventListener('dblclick', () => startEdit(td, row, col.Field));
+      }
+
+      tr.appendChild(td);
+    });
+
+    // Actions
+    const actTd = document.createElement('td');
+    actTd.className = 'actions-col';
+    const delBtn = document.createElement('button');
+    delBtn.className = 'row-btn';
+    delBtn.title = 'Supprimer';
+    delBtn.textContent = '🗑️';
+    delBtn.addEventListener('click', () => deleteRow(row));
+    actTd.appendChild(delBtn);
+    tr.appendChild(actTd);
+
+    tbody.appendChild(tr);
+  });
+}
+
+// ---------- Inline edit ----------
+function startEdit(td, row, field) {
+  if (td.querySelector('input')) return;
+  const original = row[field] === null ? '' : String(row[field]);
+  const inp = document.createElement('input');
+  inp.className = 'cell-edit-input';
+  inp.value = original;
+  td.textContent = '';
+  td.appendChild(inp);
+  inp.focus();
+  inp.select();
+
+  const confirm = async () => {
+    const newVal = inp.value;
+    if (newVal === original) { td.textContent = original || ''; td.title = original; return; }
+    try {
+      const pkMap = {};
+      state.pk.forEach(k => pkMap[k] = row[k]);
+      await api({ action: 'update', table: state.table }, 'POST', {
+        pk: pkMap, field, value: newVal === '' ? null : newVal
+      });
+      row[field] = newVal === '' ? null : newVal;
+      td.textContent = newVal === '' ? 'NULL' : newVal;
+      td.title = newVal;
+      if (newVal === '') td.className = 'null-val editable'; else td.className = 'editable';
+      toast('Cellule mise à jour');
+    } catch(e) {
+      td.textContent = original;
+      toast(e.message, 'error');
+    }
+  };
+
+  inp.addEventListener('blur', confirm);
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    if (e.key === 'Escape') { td.textContent = original; }
+  });
+}
+
+// ---------- Delete row ----------
+async function deleteRow(row) {
+  if (!confirm(`Supprimer cette ligne ?`)) return;
+  try {
+    const pkMap = {};
+    state.pk.forEach(k => pkMap[k] = row[k]);
+    await api({ action: 'delete', table: state.table }, 'POST', { pk: pkMap });
+    toast('Ligne supprimée');
+    loadRows();
+  } catch(e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ---------- Delete selected ----------
+document.getElementById('btn-delete-selected').addEventListener('click', async () => {
+  if (!state.selected.size) return;
+  if (!confirm(`Supprimer ${state.selected.size} ligne(s) ?`)) return;
+
+  const toDelete = state.rows.filter(r => state.selected.has(pkKey(r)));
+  let ok = 0, err = 0;
+  for (const row of toDelete) {
+    try {
+      const pkMap = {};
+      state.pk.forEach(k => pkMap[k] = row[k]);
+      await api({ action: 'delete', table: state.table }, 'POST', { pk: pkMap });
+      ok++;
+    } catch { err++; }
+  }
+  state.selected.clear();
+  updateDeleteBtn();
+  toast(`${ok} supprimée(s)${err ? `, ${err} erreur(s)` : ''}`);
+  loadRows();
+});
+
+function updateDeleteBtn() {
+  document.getElementById('btn-delete-selected').classList.toggle('hidden', state.selected.size === 0);
+}
+
+// ---------- Insert modal ----------
+document.getElementById('btn-add-row').addEventListener('click', () => {
+  const form = document.getElementById('insert-form');
+  form.innerHTML = '';
+  state.columns.forEach(col => {
+    const group = document.createElement('div');
+    group.className = 'field-group';
+    group.innerHTML = `<label>${col.Field} <em style="font-size:10px;color:var(--text-muted)">${col.Type}</em></label>
+      <input type="text" name="${col.Field}" placeholder="${col.Null === 'YES' ? 'NULL' : ''}" />`;
+    form.appendChild(group);
+  });
+  document.getElementById('insert-modal').classList.remove('hidden');
+});
+
+document.getElementById('modal-cancel').addEventListener('click', () => {
+  document.getElementById('insert-modal').classList.add('hidden');
+});
+
+document.getElementById('insert-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('insert-modal'))
+    document.getElementById('insert-modal').classList.add('hidden');
+});
+
+document.getElementById('modal-save').addEventListener('click', async () => {
+  const inputs = document.querySelectorAll('#insert-form input');
+  const row = {};
+  inputs.forEach(inp => {
+    row[inp.name] = inp.value === '' ? null : inp.value;
+  });
+  try {
+    await api({ action: 'insert', table: state.table }, 'POST', { row });
+    document.getElementById('insert-modal').classList.add('hidden');
+    toast('Ligne ajoutée');
+    loadRows();
+  } catch(e) {
+    toast(e.message, 'error');
+  }
+});
+
+// ---------- Pagination ----------
+function renderPagination() {
+  const container = document.getElementById('pagination');
+  container.innerHTML = '';
+
+  const makeBtn = (label, page, cls = '') => {
+    const btn = document.createElement('button');
+    btn.className = 'page-btn ' + cls;
+    btn.textContent = label;
+    btn.disabled = page < 1 || page > state.pages || page === state.page;
+    btn.addEventListener('click', () => { state.page = page; loadRows(); });
+    return btn;
+  };
+
+  container.appendChild(makeBtn('«', 1));
+  container.appendChild(makeBtn('‹', state.page - 1));
+
+  // Window of pages
+  const start = Math.max(1, state.page - 2);
+  const end   = Math.min(state.pages, state.page + 2);
+  if (start > 1) { const sp = document.createElement('span'); sp.textContent = '…'; sp.style.padding='0 4px'; container.appendChild(sp); }
+  for (let p = start; p <= end; p++) {
+    container.appendChild(makeBtn(p, p, p === state.page ? 'active' : ''));
+  }
+  if (end < state.pages) { const sp = document.createElement('span'); sp.textContent = '…'; sp.style.padding='0 4px'; container.appendChild(sp); }
+
+  container.appendChild(makeBtn('›', state.page + 1));
+  container.appendChild(makeBtn('»', state.pages));
+
+  document.getElementById('page-jump').max = state.pages;
+}
+
+document.getElementById('page-jump').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const p = parseInt(e.target.value);
+    if (p >= 1 && p <= state.pages) { state.page = p; loadRows(); }
+    e.target.value = '';
+  }
+});
+
+function updateInfoText() {
+  const from = (state.page - 1) * state.pageSize + 1;
+  const to   = Math.min(state.page * state.pageSize, state.total);
+  document.getElementById('info-text').textContent =
+    `${fmtNumber(from)}–${fmtNumber(to)} sur ${fmtNumber(state.total)} ligne(s) · Page ${state.page}/${state.pages}`;
+}
+
+// ---------- Global search ----------
+const globalSearchInput = document.getElementById('global-search');
+globalSearchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    state.search = e.target.value.trim();
+    state.page = 1;
+    loadRows();
+  }
+});
+globalSearchInput.addEventListener('input', debounce(() => {
+  state.search = globalSearchInput.value.trim();
+  state.page = 1;
+  loadRows();
+}, 700));
+
+// ---------- Reset filters ----------
+document.getElementById('btn-reset-filters').addEventListener('click', () => {
+  state.colFilters = {};
+  state.search = '';
+  state.page = 1;
+  globalSearchInput.value = '';
+  document.querySelectorAll('.col-filter').forEach(inp => inp.value = '');
+  loadRows();
+});
+
+// ---------- Page size ----------
+document.getElementById('page-size-select').addEventListener('change', e => {
+  state.pageSize = parseInt(e.target.value);
+  state.page = 1;
+  loadRows();
+});
+
+// ---------- Export CSV ----------
+document.getElementById('btn-export-csv').addEventListener('click', async () => {
+  if (!state.table) return;
+  showLoading(true);
+  try {
+    // Exporte toutes les lignes filtrées (sans pagination)
+    const params = {
+      action:    'rows',
+      table:     state.table,
+      page:      1,
+      page_size: 500,
+      search:    state.search,
+      order_col: state.orderCol,
+      order_dir: state.orderDir,
+    };
+    Object.entries(state.colFilters).forEach(([k, v]) => { params[`col_filter[${k}]`] = v; });
+
+    // Avertissement si beaucoup de lignes
+    if (state.total > 500) {
+      toast(`Export limité à 500 lignes (${fmtNumber(state.total)} total)`, 'error');
+    }
+
+    const data = await api(params);
+    const cols = state.columns.map(c => c.Field);
+    const lines = [cols.join(';')];
+    data.rows.forEach(row => {
+      lines.push(cols.map(c => {
+        const v = row[c] === null ? '' : String(row[c]);
+        return '"' + v.replace(/"/g, '""') + '"';
+      }).join(';'));
+    });
+
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.table}_export.csv`;
+    a.click();
+    toast('Export CSV téléchargé');
+  } catch(e) {
+    toast(e.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+});
+
+// ---------- Debounce ----------
+function debounce(fn, delay) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+}
+
+// ---------- Init ----------
+loadTables();
+</script>
+</body>
+</html>
